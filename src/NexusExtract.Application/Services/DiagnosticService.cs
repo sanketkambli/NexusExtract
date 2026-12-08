@@ -26,7 +26,7 @@ public sealed class DiagnosticService : IDiagnosticService
             Logs = logs.OrderBy(l => l.TimestampUtc).ToList()
         };
 
-        if (job.Status != JobStatus.Failed)
+        if (job.Status != JobStatus.Failed && job.Status != JobStatus.DeadLettered)
         {
             response.RootCauseCategory = job.Status == JobStatus.Completed ? "None" : "InProgress";
             response.SuggestedRemediation = job.Status == JobStatus.Completed 
@@ -37,7 +37,7 @@ public sealed class DiagnosticService : IDiagnosticService
 
         // Analyze failure patterns from ErrorMessage, ErrorDetail, and execution logs
         var fullErrorContext = $"{job.ErrorMessage} {job.ErrorDetail} " + 
-            string.Join(" ", logs.Where(l => l.LogLevel == "Error").Select(l => l.Message + " " + l.ExceptionDetails));
+            string.Join(" ", logs.Where(l => l.LogLevel is "Error" or "Warning" or "Warn").Select(l => l.Message + " " + l.ExceptionDetails));
 
         var (category, remediation) = ClassifyFailure(job.SourceType, job.SinkType, fullErrorContext);
         response.RootCauseCategory = category;
@@ -60,7 +60,7 @@ public sealed class DiagnosticService : IDiagnosticService
             return ("DatabaseConcurrency", "GoTrade Sybase database encountered transaction deadlock (error 1205) or lock escalation timeout. Safe to retry extraction job.");
         }
 
-        if ((source == SourceType.GenevaSocket || text.Contains("geneva")) && (text.Contains("connection refused") || text.Contains("socket closed") || text.Contains("reset by peer")))
+        if ((source == SourceType.GenevaSocket || text.Contains("geneva")) && (text.Contains("connection refused") || text.Contains("socket closed") || text.Contains("reset by peer") || text.Contains("no connection could be made") || text.Contains("connection timed out") || text.Contains("name or service not known")))
         {
             return ("SourceProtocolError", "Geneva Java Socket server closed the socket or refused connection. Verify the Geneva TCP listener is running on the configured host/port.");
         }

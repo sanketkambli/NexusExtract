@@ -175,6 +175,7 @@ public sealed class ExtractionWorkerService : BackgroundService
         catch (Exception ex)
         {
             stopwatch.Stop();
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             _logger.LogError(ex, "Extraction pipeline error for Job {JobId}: {Msg}", job.Id, ex.Message);
 
             var sourceTag = new KeyValuePair<string, object?>("source", job.SourceType.ToString());
@@ -191,7 +192,7 @@ public sealed class ExtractionWorkerService : BackgroundService
                 await jobRepo.AppendLogAsync(JobExecutionLog.Create(
                     job.Id, correlationId, "RetryScheduled",
                     $"Transient failure encountered: {ex.Message}. Retry {job.RetryCount}/{job.MaxRetries} scheduled in {backoffSeconds}s.",
-                    "Warn", ex.ToString(), job.BytesExtracted), CancellationToken.None);
+                    "Warning", ex.ToString(), job.BytesExtracted), CancellationToken.None);
 
                 _ = Task.Run(async () =>
                 {

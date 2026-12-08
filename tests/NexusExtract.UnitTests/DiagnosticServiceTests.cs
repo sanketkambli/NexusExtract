@@ -76,4 +76,20 @@ public sealed class DiagnosticServiceTests
         result.RootCauseCategory.Should().Be("Authentication");
         result.SuggestedRemediation.Should().Contain("No developer action required");
     }
+
+    [Fact]
+    public void AnalyzeJob_WhenDeadLetteredAfterSftpTimeout_ClassifiesAsPartnerSftpTimeout()
+    {
+        // Arrange
+        var job = ExtractionJob.Create("SftpJob", "CORR-5", SourceType.PartnerSftpDrop, SinkType.LocalDisk, "{}", "{}");
+        job.MarkDeadLettered("Failed after 3 retries: Partner SFTP response file 'RESP_123.csv' was not delivered within 30s timeout.");
+
+        // Act
+        var result = _sut.AnalyzeJob(job, []);
+
+        // Assert
+        result.Status.Should().Be(JobStatus.DeadLettered);
+        result.RootCauseCategory.Should().Be("PartnerSftpTimeout");
+        result.SuggestedRemediation.Should().Contain("SLA polling window");
+    }
 }

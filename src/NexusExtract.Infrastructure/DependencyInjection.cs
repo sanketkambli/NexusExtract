@@ -1,6 +1,9 @@
+using System.Diagnostics.Tracing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -87,16 +90,78 @@ public static class DependencyInjection
         services.AddHttpClient<IAiSchemaMappingService, GeminiAiService>();
 
         // 7. OpenTelemetry Distributed Tracing & Metrics Setup
+        var otelServiceName = Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME")
+            ?? configuration["OpenTelemetry:ServiceName"]
+            ?? NexusObservability.ServiceName;
+        var otlpEndpoint = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")
+            ?? configuration["OpenTelemetry:OtlpEndpoint"];
+
+        _ = OtelInternalEventLogger.EnsureInitialized();
+
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
-                .AddService(NexusObservability.ServiceName, serviceVersion: NexusObservability.ServiceVersion))
-            .WithTracing(tracing => tracing
-                .AddSource(NexusObservability.ServiceName)
-                .AddConsoleExporter())
-            .WithMetrics(metrics => metrics
-                .AddMeter(NexusObservability.ServiceName)
-                .AddConsoleExporter());
+                .AddService(otelServiceName, serviceVersion: NexusObservability.ServiceVersion))
+            .WithTracing(tracing =>
+            {
+                tracing
+                    .SetSampler(new AlwaysOnSampler())
+                    .AddSource(NexusObservability.ServiceName);
+
+                if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+                {
+                    tracing.AddOtlpExporter(o =>
+                    {
+                        var useGrpc = otlpEndpoint.Contains(":4317", StringComparison.OrdinalIgnoreCase);
+                        o.Protocol = useGrpc ? OtlpExportProtocol.Grpc : OtlpExportProtocol.HttpProtobuf;
+                        var uriStr = otlpEndpoint.TrimEnd('/');
+                        if (!useGrpc && !uriStr.EndsWith("/v1/traces", StringComparison.OrdinalIgnoreCase))
+                        {
+                            uriStr += "/v1/traces";
+                        }
+                        o.Endpoint = new Uri(uriStr);
+                        o.ExportProcessorType = ExportProcessorType.Batch;
+                        o.BatchExportProcessorOptions = new BatchExportActivityProcessorOptions
+                        {
+                            ScheduledDelayMilliseconds = 1000
+                        };
+                    });
+                }
+                else
+                {
+                    tracing.AddConsoleExporter();
+                }
+            })
+            .WithMetrics(metrics =>
+            {
+                metrics.AddMeter(NexusObservability.ServiceName);
+                metrics.AddConsoleExporter();
+            });
 
         return services;
+    }
+}
+
+internal sealed class OtelInternalEventLogger : EventListener
+{
+    private static readonly Lazy<OtelInternalEventLogger> Instance = new(() => new OtelInternalEventLogger());
+    public static OtelInternalEventLogger EnsureInitialized() => Instance.Value;
+
+    protected override void OnEventSourceCreated(EventSource eventSource)
+    {
+        if (eventSource.Name.StartsWith("OpenTelemetry-Exporter", StringComparison.OrdinalIgnoreCase))
+        {
+            EnableEvents(eventSource, EventLevel.Warning);
+        }
+    }
+
+    protected override void OnEventWritten(EventWrittenEventArgs eventData)
+    {
+        if (eventData.EventName == "MetricInstrumentIgnored") return;
+        if (eventData.Message != null)
+        {
+            var args = eventData.Payload?.ToArray() ?? Array.Empty<object>();
+            Console.Error.WriteLine($"[OTEL-INTERNAL] {eventData.EventSource.Name}/{eventData.EventName}: " +
+                (args.Length > 0 ? string.Format(eventData.Message, args) : eventData.Message));
+        }
     }
 }

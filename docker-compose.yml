@@ -92,6 +92,9 @@ services:
       - Worker__RunInProcess=false
       - NEXUS_GENEVA_HOST=nexus-api
       - NEXUS_MINIO_URL=http://minio:9000
+      - OTEL_SERVICE_NAME=NexusExtractGateway.Api
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
     volumes:
       - nexus-shared-data:/app/extracted_data
       - nexus-sftp-emu:/app/storage_emulator
@@ -116,6 +119,9 @@ services:
       - Kafka__GroupId=nexus-extract-workers
       - NEXUS_GENEVA_HOST=nexus-api
       - NEXUS_MINIO_URL=http://minio:9000
+      - OTEL_SERVICE_NAME=NexusExtractGateway.Worker
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
     volumes:
       - nexus-shared-data:/app/extracted_data
       - nexus-sftp-emu:/app/storage_emulator
