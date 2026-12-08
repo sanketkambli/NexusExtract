@@ -28,15 +28,18 @@ builder.Services.AddSwaggerGen(c =>
 // Register Core Infrastructure (Database, Sinks, MessageBus, Pluggable Adapters, Services)
 builder.Services.AddNexusInfrastructure(builder.Configuration);
 
-// Run the Extraction Worker Host in-process for seamless standalone execution
-builder.Services.AddHostedService<ExtractionWorkerService>();
+// Run the Extraction Worker Host in-process when configured (default true for standalone)
+if (builder.Configuration.GetValue<bool>("Worker:RunInProcess", true))
+{
+    builder.Services.AddHostedService<ExtractionWorkerService>();
+}
 
 // CORS configuration for React 19 Frontend
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000")
+        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .WithExposedHeaders("X-Correlation-ID");

@@ -153,8 +153,14 @@ public sealed class GenevaSocketAdapter : IDataSourceAdapter
     {
         try
         {
-            return JsonSerializer.Deserialize<GenevaSocketConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            var cfg = JsonSerializer.Deserialize<GenevaSocketConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
                 ?? new GenevaSocketConfig();
+            var envHost = Environment.GetEnvironmentVariable("NEXUS_GENEVA_HOST");
+            if (!string.IsNullOrWhiteSpace(envHost) && (cfg.Host == "127.0.0.1" || cfg.Host == "localhost"))
+            {
+                cfg.Host = envHost;
+            }
+            return cfg;
         }
         catch
         {

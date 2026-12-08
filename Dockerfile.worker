@@ -8,22 +8,23 @@ COPY ["src/NexusExtract.Adapters/NexusExtract.Adapters.csproj", "NexusExtract.Ad
 COPY ["src/NexusExtract.Application/NexusExtract.Application.csproj", "NexusExtract.Application/"]
 COPY ["src/NexusExtract.Infrastructure/NexusExtract.Infrastructure.csproj", "NexusExtract.Infrastructure/"]
 COPY ["src/NexusExtract.Worker/NexusExtract.Worker.csproj", "NexusExtract.Worker/"]
-COPY ["Directory.Build.props", "./"]
+COPY ["Directory.Build.props", "nuget.config", "./"]
 
 RUN dotnet restore "NexusExtract.Worker/NexusExtract.Worker.csproj"
 
-# Copy source code and build Release
+# Copy source code and publish Release
 COPY src/ ./
 WORKDIR "/src/NexusExtract.Worker"
-RUN dotnet build "NexusExtract.Worker.csproj" -c Release -o /app/build
-
-# Stage 2: Publish
 FROM build AS publish
-RUN dotnet publish "NexusExtract.Worker.csproj" -c Release -o /app/publish /p:UseAppHost=false
+WORKDIR "/src/NexusExtract.Worker"
+RUN dotnet publish "NexusExtract.Worker.csproj" -c Release -o /app/publish /p:UseAppHost=false --no-restore
 
 # Stage 3: Runtime
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
+
+# Prepare writable directories for local sync & SFTP emulation under non-root user
+RUN mkdir -p /app/extracted_data /app/storage_emulator && chown -R $APP_UID:$APP_UID /app
 
 # Non-root secure user
 USER $APP_UID

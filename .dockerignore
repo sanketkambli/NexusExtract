@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/node_modules/
+client/dist/
+.git/
+.vs/
+.vscode/
+*.db
+*.db-shm
+*.db-wal
+extracted_data/
+storage_emulator/
+terraform/.terraform/
+*.tfstate
+*.tfstate.*

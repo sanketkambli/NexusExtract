@@ -27,9 +27,9 @@ public sealed class GenevaMockServer : IDisposable
     public void Start()
     {
         _cts = new CancellationTokenSource();
-        _listener = new TcpListener(IPAddress.Loopback, _port);
+        _listener = new TcpListener(IPAddress.Any, _port);
         _listener.Start();
-        _logger?.LogInformation("[GenevaMockServer] Listening on 127.0.0.1:{Port}", _port);
+        _logger?.LogInformation("[GenevaMockServer] Listening on 0.0.0.0:{Port}", _port);
         _listenerTask = Task.Run(() => AcceptClientsAsync(_cts.Token));
     }
 

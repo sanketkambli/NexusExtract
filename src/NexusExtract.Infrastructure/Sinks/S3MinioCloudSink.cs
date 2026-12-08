@@ -58,8 +58,12 @@ public sealed class S3MinioCloudSink : IFileSink
             };
 
             s3Client = new AmazonS3Client(config.AccessKey, config.SecretKey, s3Config);
-            // Quick check
-            await s3Client.ListBucketsAsync(ct);
+            // Quick check and ensure target bucket exists
+            var bucketsResponse = await s3Client.ListBucketsAsync(ct);
+            if (!bucketsResponse.Buckets.Any(b => b.BucketName.Equals(config.BucketName, StringComparison.OrdinalIgnoreCase)))
+            {
+                await s3Client.PutBucketAsync(new PutBucketRequest { BucketName = config.BucketName }, ct);
+            }
             useSimulation = false;
         }
         catch (Exception ex)
@@ -219,14 +223,24 @@ public sealed class S3MinioCloudSink : IFileSink
 
     private static S3MinioCloudConfig ParseConfig(string json)
     {
+        S3MinioCloudConfig cfg;
         try
         {
-            return JsonSerializer.Deserialize<S3MinioCloudConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            cfg = JsonSerializer.Deserialize<S3MinioCloudConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
                 ?? new S3MinioCloudConfig();
         }
         catch
         {
-            return new S3MinioCloudConfig();
+            cfg = new S3MinioCloudConfig();
         }
+
+        var envMinioUrl = Environment.GetEnvironmentVariable("NEXUS_MINIO_URL");
+        if (!string.IsNullOrWhiteSpace(envMinioUrl) &&
+            (cfg.ServiceUrl.Contains("127.0.0.1:9000", StringComparison.OrdinalIgnoreCase) ||
+             cfg.ServiceUrl.Contains("localhost:9000", StringComparison.OrdinalIgnoreCase)))
+        {
+            cfg.ServiceUrl = envMinioUrl;
+        }
+        return cfg;
     }
 }

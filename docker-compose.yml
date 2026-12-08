@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # 1. Database: Microsoft SQL Server 2022
   sqlserver:
@@ -13,6 +11,7 @@ services:
       - "1433:1433"
     volumes:
       - sqlserver-data:/var/opt/mssql
+    restart: unless-stopped
 
   # 2. Event Bus: Apache Kafka (KRaft mode - no zookeeper needed!)
   kafka:
@@ -34,11 +33,13 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
       KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
       CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
+    restart: unless-stopped
 
   # 3. Object Storage: MinIO (S3 & GCP Cloud Storage compatible)
   minio:
-    image: minio/minio:RELEASE.2024-01-31T20-20-33Z
+    image: coollabsio/minio:latest
     container_name: nexus-minio
     command: server /data --console-address ":9001"
     environment:
@@ -49,6 +50,7 @@ services:
       - "9001:9001"
     volumes:
       - minio-data:/data
+    restart: unless-stopped
 
   # 4. Partner SFTP Server (Emulating Partner File-Drop Inbound/Outbound)
   sftp:
@@ -57,6 +59,7 @@ services:
     ports:
       - "2222:22"
     command: partner_svc:SecuredPassword!:1001:100:inbound,outbound
+    restart: unless-stopped
 
   # 5. Observability: Jaeger All-In-One (OpenTelemetry Traces & Spans)
   jaeger:
@@ -68,7 +71,75 @@ services:
       - "4318:4318"   # OTLP HTTP receiver
     environment:
       - COLLECTOR_OTLP_ENABLED=true
+    restart: unless-stopped
+
+  # 6. NexusExtract API (.NET 10 + Swagger + Embedded Geneva TCP Mock Server)
+  nexus-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: nexus-api
+    ports:
+      - "5000:8080"
+      - "9100:9100"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - Database__Provider=SqlServer
+      - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=NexusExtractDb;User Id=sa;Password=YourStrong@Passw0rd2026!;TrustServerCertificate=True;MultipleActiveResultSets=True;
+      - Messaging__Provider=Kafka
+      - Kafka__BootstrapServers=kafka:29092
+      - Kafka__GroupId=nexus-extract-api-group
+      - Worker__RunInProcess=false
+      - NEXUS_GENEVA_HOST=nexus-api
+      - NEXUS_MINIO_URL=http://minio:9000
+    volumes:
+      - nexus-shared-data:/app/extracted_data
+      - nexus-sftp-emu:/app/storage_emulator
+    depends_on:
+      - sqlserver
+      - kafka
+      - minio
+    restart: unless-stopped
+
+  # 7. NexusExtract Streaming Worker (.NET 10 BackgroundService)
+  nexus-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: nexus-worker
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - Database__Provider=SqlServer
+      - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=NexusExtractDb;User Id=sa;Password=YourStrong@Passw0rd2026!;TrustServerCertificate=True;MultipleActiveResultSets=True;
+      - Messaging__Provider=Kafka
+      - Kafka__BootstrapServers=kafka:29092
+      - Kafka__GroupId=nexus-extract-workers
+      - NEXUS_GENEVA_HOST=nexus-api
+      - NEXUS_MINIO_URL=http://minio:9000
+    volumes:
+      - nexus-shared-data:/app/extracted_data
+      - nexus-sftp-emu:/app/storage_emulator
+    depends_on:
+      - sqlserver
+      - kafka
+      - minio
+      - nexus-api
+    restart: unless-stopped
+
+  # 8. NexusExtract React 19 UI (Nginx SPA + API Reverse Proxy)
+  nexus-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    container_name: nexus-ui
+    ports:
+      - "3000:80"
+    depends_on:
+      - nexus-api
+    restart: unless-stopped
 
 volumes:
   sqlserver-data:
   minio-data:
+  nexus-shared-data:
+  nexus-sftp-emu:

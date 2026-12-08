@@ -98,6 +98,7 @@ public sealed class KafkaMessageBus : IMessageBus, IDisposable
                     catch (ConsumeException ex)
                     {
                         _logger.LogWarning(ex, "[Kafka] Consume error on topic {Topic}", topic);
+                        await Task.Delay(2000, ct);
                     }
                 }
             }

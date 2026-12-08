@@ -39,74 +39,160 @@ public sealed class JobRepository : IJobRepository
 
     private void InitializeSchema()
     {
-        try
+        var isSqlServer = _config.Provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase);
+        var maxAttempts = isSqlServer ? 30 : 1;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            using var conn = CreateConnection();
-            conn.Open();
-
-            var createJobsTable = @"
-                CREATE TABLE IF NOT EXISTS ExtractionJobs (
-                    Id TEXT PRIMARY KEY,
-                    JobName TEXT NOT NULL,
-                    CorrelationId TEXT NOT NULL,
-                    SourceType INTEGER NOT NULL,
-                    SinkType INTEGER NOT NULL,
-                    SourceConfigJson TEXT NOT NULL,
-                    SinkConfigJson TEXT NOT NULL,
-                    Status INTEGER NOT NULL,
-                    BytesExtracted INTEGER NOT NULL DEFAULT 0,
-                    RowsExtracted INTEGER NOT NULL DEFAULT 0,
-                    TargetOutputPath TEXT NULL,
-                    ChecksumSha256 TEXT NULL,
-                    ErrorMessage TEXT NULL,
-                    ErrorDetail TEXT NULL,
-                    RetryCount INTEGER NOT NULL DEFAULT 0,
-                    MaxRetries INTEGER NOT NULL DEFAULT 3,
-                    CreatedAtUtc TEXT NOT NULL,
-                    StartedAtUtc TEXT NULL,
-                    CompletedAtUtc TEXT NULL,
-                    InitiatedBy TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS JobExecutionLogs (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    JobId TEXT NOT NULL,
-                    CorrelationId TEXT NOT NULL,
-                    TimestampUtc TEXT NOT NULL,
-                    LogLevel TEXT NOT NULL,
-                    Stage TEXT NOT NULL,
-                    Message TEXT NOT NULL,
-                    ExceptionDetails TEXT NULL,
-                    BytesTransferredSoFar INTEGER NOT NULL DEFAULT 0
-                );
-
-                CREATE TABLE IF NOT EXISTS DataSources (
-                    Id TEXT PRIMARY KEY,
-                    Name TEXT NOT NULL,
-                    SourceType INTEGER NOT NULL,
-                    Description TEXT NOT NULL,
-                    ConnectionConfigJson TEXT NOT NULL,
-                    IsActive INTEGER NOT NULL DEFAULT 1,
-                    LastHealthCheckUtc TEXT NULL,
-                    HealthStatus TEXT NOT NULL DEFAULT 'Unknown',
-                    LastHealthMessage TEXT NULL,
-                    LastResponseTimeTicks INTEGER NULL
-                );
-            ";
-
-            conn.Execute(createJobsTable);
-
-            // Seed initial data sources if empty
-            var count = conn.ExecuteScalar<int>("SELECT COUNT(1) FROM DataSources");
-            if (count == 0)
+            try
             {
-                SeedInitialSources(conn);
+                if (isSqlServer)
+                {
+                    EnsureSqlServerDatabaseExists();
+                }
+
+                using var conn = CreateConnection();
+                conn.Open();
+
+                var createJobsTable = isSqlServer
+                    ? @"
+                        IF OBJECT_ID('dbo.ExtractionJobs', 'U') IS NULL
+                        CREATE TABLE dbo.ExtractionJobs (
+                            Id NVARCHAR(64) PRIMARY KEY,
+                            JobName NVARCHAR(256) NOT NULL,
+                            CorrelationId NVARCHAR(128) NOT NULL,
+                            SourceType INT NOT NULL,
+                            SinkType INT NOT NULL,
+                            SourceConfigJson NVARCHAR(MAX) NOT NULL,
+                            SinkConfigJson NVARCHAR(MAX) NOT NULL,
+                            Status INT NOT NULL,
+                            BytesExtracted BIGINT NOT NULL DEFAULT 0,
+                            RowsExtracted BIGINT NOT NULL DEFAULT 0,
+                            TargetOutputPath NVARCHAR(1024) NULL,
+                            ChecksumSha256 NVARCHAR(128) NULL,
+                            ErrorMessage NVARCHAR(MAX) NULL,
+                            ErrorDetail NVARCHAR(MAX) NULL,
+                            RetryCount INT NOT NULL DEFAULT 0,
+                            MaxRetries INT NOT NULL DEFAULT 3,
+                            CreatedAtUtc NVARCHAR(64) NOT NULL,
+                            StartedAtUtc NVARCHAR(64) NULL,
+                            CompletedAtUtc NVARCHAR(64) NULL,
+                            InitiatedBy NVARCHAR(256) NOT NULL
+                        );
+
+                        IF OBJECT_ID('dbo.JobExecutionLogs', 'U') IS NULL
+                        CREATE TABLE dbo.JobExecutionLogs (
+                            Id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                            JobId NVARCHAR(64) NOT NULL,
+                            CorrelationId NVARCHAR(128) NOT NULL,
+                            TimestampUtc NVARCHAR(64) NOT NULL,
+                            LogLevel NVARCHAR(32) NOT NULL,
+                            Stage NVARCHAR(64) NOT NULL,
+                            Message NVARCHAR(MAX) NOT NULL,
+                            ExceptionDetails NVARCHAR(MAX) NULL,
+                            BytesTransferredSoFar BIGINT NOT NULL DEFAULT 0
+                        );
+
+                        IF OBJECT_ID('dbo.DataSources', 'U') IS NULL
+                        CREATE TABLE dbo.DataSources (
+                            Id NVARCHAR(128) PRIMARY KEY,
+                            Name NVARCHAR(256) NOT NULL,
+                            SourceType INT NOT NULL,
+                            Description NVARCHAR(MAX) NOT NULL,
+                            ConnectionConfigJson NVARCHAR(MAX) NOT NULL,
+                            IsActive INT NOT NULL DEFAULT 1,
+                            LastHealthCheckUtc NVARCHAR(64) NULL,
+                            HealthStatus NVARCHAR(64) NOT NULL DEFAULT 'Unknown',
+                            LastHealthMessage NVARCHAR(MAX) NULL,
+                            LastResponseTimeTicks BIGINT NULL
+                        );
+                    "
+                    : @"
+                        CREATE TABLE IF NOT EXISTS ExtractionJobs (
+                            Id TEXT PRIMARY KEY,
+                            JobName TEXT NOT NULL,
+                            CorrelationId TEXT NOT NULL,
+                            SourceType INTEGER NOT NULL,
+                            SinkType INTEGER NOT NULL,
+                            SourceConfigJson TEXT NOT NULL,
+                            SinkConfigJson TEXT NOT NULL,
+                            Status INTEGER NOT NULL,
+                            BytesExtracted INTEGER NOT NULL DEFAULT 0,
+                            RowsExtracted INTEGER NOT NULL DEFAULT 0,
+                            TargetOutputPath TEXT NULL,
+                            ChecksumSha256 TEXT NULL,
+                            ErrorMessage TEXT NULL,
+                            ErrorDetail TEXT NULL,
+                            RetryCount INTEGER NOT NULL DEFAULT 0,
+                            MaxRetries INTEGER NOT NULL DEFAULT 3,
+                            CreatedAtUtc TEXT NOT NULL,
+                            StartedAtUtc TEXT NULL,
+                            CompletedAtUtc TEXT NULL,
+                            InitiatedBy TEXT NOT NULL
+                        );
+
+                        CREATE TABLE IF NOT EXISTS JobExecutionLogs (
+                            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            JobId TEXT NOT NULL,
+                            CorrelationId TEXT NOT NULL,
+                            TimestampUtc TEXT NOT NULL,
+                            LogLevel TEXT NOT NULL,
+                            Stage TEXT NOT NULL,
+                            Message TEXT NOT NULL,
+                            ExceptionDetails TEXT NULL,
+                            BytesTransferredSoFar INTEGER NOT NULL DEFAULT 0
+                        );
+
+                        CREATE TABLE IF NOT EXISTS DataSources (
+                            Id TEXT PRIMARY KEY,
+                            Name TEXT NOT NULL,
+                            SourceType INTEGER NOT NULL,
+                            Description TEXT NOT NULL,
+                            ConnectionConfigJson TEXT NOT NULL,
+                            IsActive INTEGER NOT NULL DEFAULT 1,
+                            LastHealthCheckUtc TEXT NULL,
+                            HealthStatus TEXT NOT NULL DEFAULT 'Unknown',
+                            LastHealthMessage TEXT NULL,
+                            LastResponseTimeTicks INTEGER NULL
+                        );
+                    ";
+
+                conn.Execute(createJobsTable);
+
+                var count = conn.ExecuteScalar<int>("SELECT COUNT(1) FROM DataSources");
+                if (count == 0)
+                {
+                    SeedInitialSources(conn);
+                }
+
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts)
+            {
+                _logger.LogWarning("Database initialization attempt {Attempt}/{Max} failed ({Msg}); retrying in 2s...", attempt, maxAttempts, ex.Message);
+                Thread.Sleep(2000);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to initialize database schema with provider {Provider}", _config.Provider);
             }
         }
-        catch (Exception ex)
+    }
+
+    private void EnsureSqlServerDatabaseExists()
+    {
+        var builder = new SqlConnectionStringBuilder(_config.ConnectionString);
+        var targetDb = builder.InitialCatalog;
+        if (string.IsNullOrWhiteSpace(targetDb) || targetDb.Equals("master", StringComparison.OrdinalIgnoreCase))
         {
-            _logger.LogError(ex, "Failed to initialize database schema with provider {Provider}", _config.Provider);
+            return;
         }
+
+        builder.InitialCatalog = "master";
+        using var masterConn = new SqlConnection(builder.ConnectionString);
+        masterConn.Open();
+        var safeDbName = targetDb.Replace("]", "]]");
+        masterConn.Execute($"IF DB_ID(@DbName) IS NULL CREATE DATABASE [{safeDbName}];", new { DbName = targetDb });
     }
 
     private static void SeedInitialSources(IDbConnection conn)
@@ -182,8 +268,10 @@ public sealed class JobRepository : IJobRepository
     public async Task<IReadOnlyList<ExtractionJob>> GetRecentJobsAsync(int limit = 50, CancellationToken ct = default)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<JobDbModel>(
-            "SELECT * FROM ExtractionJobs ORDER BY CreatedAtUtc DESC LIMIT @Limit", new { Limit = limit });
+        var sql = _config.Provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)
+            ? "SELECT TOP (@Limit) * FROM ExtractionJobs ORDER BY CreatedAtUtc DESC"
+            : "SELECT * FROM ExtractionJobs ORDER BY CreatedAtUtc DESC LIMIT @Limit";
+        var rows = await conn.QueryAsync<JobDbModel>(sql, new { Limit = limit });
         return rows.Select(MapToEntity).ToList();
     }
 
