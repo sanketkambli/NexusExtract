@@ -3,6 +3,11 @@
 
 Built with **C# / .NET 10**, **React 19 + TypeScript**, **Google Gemini 2.5 + RAG Schema Assistant**, **OpenTelemetry Distributed Tracing & Metrics**, **Apache Kafka & GCP Pub/Sub**, **Dapper + SQL Server**, **S3 / GCP Cloud Storage Streaming Sinks**, **Dead-Letter Queue (DLQ) & Message Replay**, **Terraform IaC**, and **Bitbucket Pipelines CI/CD**.
 
+> **For Technical Interviewers (Quick Navigation):**
+> * **5-Minute Live Demo Walkthrough:** [`DEMO.md`](DEMO.md)
+> * **Architecture Decision Records (ADRs):** [`docs/adr/README.md`](docs/adr/README.md)
+> * **System Diagram, Failure Matrix & Backpressure Notes:** [`docs/FAILURE_AND_BACKPRESSURE.md`](docs/FAILURE_AND_BACKPRESSURE.md)
+
 ---
 
 ## 1. System Architecture Overview
@@ -138,17 +143,19 @@ This automatically:
 2. Starts the **Geneva Mock TCP Socket Listener** on `127.0.0.1:9100`.
 3. Starts the **React 19 Executive UI** on `http://localhost:5173`.
 
-### Option B: Docker Compose Infrastructure (SQL Server, Kafka KRaft, MinIO, SFTP, Jaeger)
-Run all enterprise infrastructure services in Docker:
+### Option B: Full-Stack Docker Compose (8 Containers: API, Worker, UI, SQL Server, Kafka KRaft, MinIO, SFTP, Jaeger)
+Run the entire containerized platform with one command:
 ```powershell
-docker compose up -d
+docker compose up -d --build
 ```
 Services available:
-* **SQL Server 2022:** `localhost:1433` (sa / `YourStrong@Passw0rd2026!`)
+* **React 19 Executive UI:** `http://localhost:3000`
+* **ASP.NET Core API & Swagger:** `http://localhost:5000/swagger` (`http://localhost:5000/health`)
+* **SQL Server 2022:** `localhost:1433` (`sa` / `YourStrong@Passw0rd2026!`)
 * **Apache Kafka (KRaft mode):** `localhost:9092`
-* **MinIO S3 / Cloud Storage:** `localhost:9000` (Console UI at `http://localhost:9001`)
+* **MinIO S3 / Cloud Storage:** `localhost:9000` (Console UI at `http://localhost:9001`, `minioadmin` / `minioadmin`)
 * **Partner SFTP Server:** `localhost:2222` (`partner_svc` / `SecuredPassword!`)
-* **Jaeger OpenTelemetry Tracing UI:** `http://localhost:16686`
+* **Jaeger OpenTelemetry Tracing UI:** `http://localhost:16686` (`NexusExtractGateway.Api` & `NexusExtractGateway.Worker`)
 
 ### Option C: Terraform Cloud Provisioning (GCP)
 ```powershell
@@ -176,6 +183,9 @@ dotnet test tests/NexusExtract.UnitTests/NexusExtract.UnitTests.csproj
 ---
 
 ## 7. Architecture & Interview Guides
+* 🧭 [**`DEMO.md`**](DEMO.md) — **5-Minute Live Interview Demo Guide** (4 scripted scenarios + verification commands).
+* 🧱 [**`docs/adr/README.md`**](docs/adr/README.md) — **Architecture Decision Records (ADRs 001–005)** documenting core trade-offs and scale boundaries.
+* 🛡️ [**`docs/FAILURE_AND_BACKPRESSURE.md`**](docs/FAILURE_AND_BACKPRESSURE.md) — **System Planes Diagram, Backpressure Mechanics & Failure Matrix**.
 * 📖 [**`docs/ENTERPRISE_ARCHITECT_AND_LEAD_INTERVIEW_ENCYCLOPEDIA.md`**](docs/ENTERPRISE_ARCHITECT_AND_LEAD_INTERVIEW_ENCYCLOPEDIA.md) — **Master Technical Encyclopedia**: Daily revision guide covering C#/.NET 10 CLR internals, React 19 Fiber architecture, SQL optimization, Kafka/PubSub/IBM MQ, GCP Cloud Run, Terraform IaC, OpenTelemetry, Gemini AI & RAG, system design patterns, paid vs open-source tools directory, and STAR behavioral scenarios.
 * [`docs/ARCHITECTURE_AND_INTERVIEW_GUIDE.md`](docs/ARCHITECTURE_AND_INTERVIEW_GUIDE.md) — Comprehensive technical architecture handbook & interview talking points.
 * [`docs/PHASE_2_ENTERPRISE_CLOUD_AND_OBSERVABILITY.md`](docs/PHASE_2_ENTERPRISE_CLOUD_AND_OBSERVABILITY.md) — Deep-dive on OpenTelemetry, DLQ, Terraform IaC, and CI/CD pipelines.
