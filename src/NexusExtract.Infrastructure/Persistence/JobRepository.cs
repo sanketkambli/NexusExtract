@@ -46,12 +46,7 @@ public sealed class JobRepository : IJobRepository
         {
             try
             {
-                if (isSqlServer)
-                {
-                    EnsureSqlServerDatabaseExists();
-                }
-
-                using var conn = CreateConnection();
+                using var conn = OpenConnectionEnsuringDatabase(isSqlServer);
                 conn.Open();
 
                 var createJobsTable = isSqlServer
@@ -178,7 +173,28 @@ public sealed class JobRepository : IJobRepository
             }
         }
     }
-
+    private IDbConnection OpenConnectionEnsuringDatabase(bool isSqlServer)
+    {
+        var conn = CreateConnection();
+        try
+        {
+            conn.Open();
+            return conn;
+        }
+        catch (SqlException ex) when (isSqlServer && ex.Number == 4060)
+        {
+            conn.Dispose();
+            EnsureSqlServerDatabaseExists();
+            var retryConn = CreateConnection();
+            retryConn.Open();
+            return retryConn;
+        }
+        catch
+        {
+            conn.Dispose();
+            throw;
+        }
+    }
     private void EnsureSqlServerDatabaseExists()
     {
         var builder = new SqlConnectionStringBuilder(_config.ConnectionString);

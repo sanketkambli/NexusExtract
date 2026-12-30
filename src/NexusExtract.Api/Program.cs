@@ -34,12 +34,17 @@ if (builder.Configuration.GetValue<bool>("Worker:RunInProcess", true))
     builder.Services.AddHostedService<ExtractionWorkerService>();
 }
 
-// CORS configuration for React 19 Frontend
+// CORS configuration for React 19 Frontend (configurable via Cors__AllowedOrigins)
+var configuredOrigins = builder.Configuration["Cors:AllowedOrigins"];
+var allowedOrigins = string.IsNullOrWhiteSpace(configuredOrigins)
+    ? new[] { "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000" }
+    : configuredOrigins.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000")
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .WithExposedHeaders("X-Correlation-ID");
