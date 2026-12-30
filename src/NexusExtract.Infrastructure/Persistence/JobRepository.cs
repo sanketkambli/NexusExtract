@@ -47,7 +47,7 @@ public sealed class JobRepository : IJobRepository
             try
             {
                 using var conn = OpenConnectionEnsuringDatabase(isSqlServer);
-                conn.Open();
+          
 
                 var createJobsTable = isSqlServer
                     ? @"
